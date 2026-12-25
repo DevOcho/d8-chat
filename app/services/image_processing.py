@@ -13,7 +13,44 @@ GIF; everything else becomes a PNG as before.
 
 from __future__ import annotations
 
+import os
+
+import pillow_heif
 from PIL import Image, ImageOps, ImageSequence
+
+from app.services.upload_validation import ValidationError
+
+# How iPhones save photos. Only Apple's browsers show them, so an upload is
+# kept as a JPEG instead.
+HEIC_TYPES = frozenset({"image/heic", "image/heif"})
+MAX_HEIC_PIXELS = 100_000_000
+
+
+def heic_to_jpeg(temp_path: str, filename: str, mime_type: str) -> tuple[str, str, str]:
+    """``(temp_path, filename, mime_type)`` of the upload, as a JPEG if it was
+    an iPhone photo and unchanged otherwise.
+
+    The JPEG replaces the file at ``temp_path``. It stands the right way up and
+    carries none of the photo's metadata, such as where it was taken. Raises
+    ``ValidationError`` for a photo that can't be read."""
+    if mime_type not in HEIC_TYPES:
+        return temp_path, filename, mime_type
+    jpeg_path = f"{os.path.splitext(temp_path)[0]}.jpg"
+    try:
+        photo = pillow_heif.open_heif(temp_path)
+        width, height = photo.size
+        if width * height > MAX_HEIC_PIXELS:
+            raise ValidationError("That photo is too large.")
+        # libheif has already turned it the right way up.
+        image = photo.to_pillow().convert("RGB")
+        image.info.clear()
+        image.save(jpeg_path, format="JPEG", quality=92)
+    except (OSError, ValueError, RuntimeError, SyntaxError) as exc:
+        if os.path.exists(jpeg_path):
+            os.remove(jpeg_path)
+        raise ValidationError("That photo couldn't be read.") from exc
+    os.remove(temp_path)
+    return jpeg_path, f"{os.path.splitext(filename)[0]}.jpg", "image/jpeg"
 
 
 def image_dimensions(path: str, mime_type: str) -> tuple[int | None, int | None]:

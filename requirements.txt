@@ -20,6 +20,8 @@ Markdown
 minio
 peewee==3.18.2
 Pillow
+# Reads iPhone photos (HEIC), which are kept as JPEGs.
+pillow-heif
 # psycogreen makes psycopg2 cooperate with gevent (patched in run.py) so DB
 # calls yield instead of freezing the worker's event loop.
 psycogreen==1.0.2

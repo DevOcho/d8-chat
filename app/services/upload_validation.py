@@ -39,6 +39,12 @@ EXTENSION_MIME_MAP: dict[str, frozenset[str]] = {
     "jpg": frozenset({"image/jpeg"}),
     "jpeg": frozenset({"image/jpeg"}),
     "gif": frozenset({"image/gif"}),
+    # iPhone photos. The upload blueprints keep them as JPEGs
+    # (image_processing.heic_to_jpeg).
+    "heic": frozenset({"image/heic", "image/heif"}),
+    "heif": frozenset({"image/heic", "image/heif"}),
+    "mp4": frozenset({"video/mp4"}),
+    "mov": frozenset({"video/quicktime"}),
     "pdf": frozenset({"application/pdf"}),
     "zip": frozenset({"application/zip", "application/x-zip-compressed"}),
 }

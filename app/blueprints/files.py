@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 from app.models import UploadedFile
 from app.routes import login_required
 from app.services import minio_service
-from app.services.image_processing import image_dimensions
+from app.services.image_processing import heic_to_jpeg, image_dimensions
 from app.services.upload_validation import (
     ALLOWED_EXTENSIONS,
     ValidationError,
@@ -70,11 +70,15 @@ def upload_file():
         # extension. We persist the sniffed MIME, never the client-supplied one.
         try:
             validated = validate_upload(temp_path, original_filename)
+            temp_path, original_filename, mime_type = heic_to_jpeg(
+                temp_path, original_filename, validated.sniffed_mime
+            )
         except ValidationError as exc:
             return jsonify(error=str(exc)), 400
 
         # Re-encode images to strip embedded payloads / EXIF / oversize.
-        optimize_if_image(temp_path, validated.sniffed_mime)
+        stored_filename = os.path.basename(temp_path)
+        optimize_if_image(temp_path, mime_type)
 
         file_size = os.path.getsize(temp_path)
         if file_size > MAX_CONTENT_LENGTH:
@@ -83,17 +87,17 @@ def upload_file():
         success = minio_service.upload_file(
             object_name=stored_filename,
             file_path=temp_path,
-            content_type=validated.sniffed_mime,
+            content_type=mime_type,
         )
         if not success:
             return jsonify(error="Failed to upload file to storage"), 500
 
-        width, height = image_dimensions(temp_path, validated.sniffed_mime)
+        width, height = image_dimensions(temp_path, mime_type)
         new_file = UploadedFile.create(
             uploader=g.user,
             original_filename=original_filename,
             stored_filename=stored_filename,
-            mime_type=validated.sniffed_mime,
+            mime_type=mime_type,
             file_size_bytes=file_size,
             width=width,
             height=height,

@@ -586,7 +586,9 @@ const createAttachmentManager = function(editorState) {
         thumbnailDiv.className = 'attachment-thumbnail';
         thumbnailDiv.dataset.uploadKey = uploadKey;
 
-        const isImage = file.type.startsWith('image/');
+        // Most browsers can't show an iPhone photo (HEIC) until the server has
+        // made a JPEG of it, so it gets the file icon here.
+        const isImage = file.type.startsWith('image/') && !/hei[cf]$/.test(file.type);
 
         let iconPath = '';
         if (file.type === 'application/pdf') {
