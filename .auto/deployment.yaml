@@ -103,6 +103,9 @@ spec:
         # with INTERNAL_NOTIFY_KEY as X-Internal-Key.
         - name: D8_LEAD_RESPONSE_URL
           value: "http://new-d8/api/d8-chat/lead-offers/respond"
+        # D8's endpoint for the photos posted in #social-media.
+        - name: D8_MEDIA_URL
+          value: "http://new-d8/api/d8-chat/media"
         # Bearer key for POST /api/v1/integrations/uptime-kuma. Uptime Kuma
         # sends it via the webhook's Additional Headers as
         # {"Authorization": "Bearer <key>"}.

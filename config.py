@@ -135,6 +135,12 @@ class Config:
     # INTERNAL_NOTIFY_KEY in X-Internal-Key (app/services/lead_response.py).
     # Empty: Acknowledge and the "Open the lead in D8" link, as before.
     D8_LEAD_RESPONSE_URL = os.environ.get("D8_LEAD_RESPONSE_URL", "").strip()
+    # The channel whose photos are for public use, as its topic says, and D8's
+    # endpoint that takes them for its photo library (on new-d8,
+    # /api/d8-chat/media), called with INTERNAL_NOTIFY_KEY in X-Internal-Key
+    # (app/services/social_media.py). Empty URL: photos stay in the channel.
+    SOCIAL_MEDIA_CHANNEL = os.environ.get("SOCIAL_MEDIA_CHANNEL") or "social-media"
+    D8_MEDIA_URL = os.environ.get("D8_MEDIA_URL", "").strip()
     # The website relays the interview platform's events on the in-person day
     # here, each with a page request naming who has to act ("Interview day":
     # them, then the engineering managers). The website's setting must name
@@ -253,3 +259,5 @@ class TestConfig(Config):
     INTERVIEW_DAY_CHANNEL = "interview-day"
     # Off unless a test turns it on, whatever the developer's .env says.
     D8_LEAD_RESPONSE_URL = ""
+    SOCIAL_MEDIA_CHANNEL = "social-media"
+    D8_MEDIA_URL = ""

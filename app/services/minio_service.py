@@ -103,6 +103,20 @@ def upload_file(object_name, file_path, content_type):
         return False
 
 
+def read_file(object_name):
+    """The bytes of a stored file, through the INTERNAL client."""
+    if not minio_client_internal:
+        raise RuntimeError("Internal Minio client not initialized.")
+    response = minio_client_internal.get_object(
+        bucket_name=current_app.config["MINIO_BUCKET_NAME"], object_name=object_name
+    )
+    try:
+        return response.read()
+    finally:
+        response.close()
+        response.release_conn()
+
+
 # Presigned URLs are signed as of the start of a fixed window rather than
 # "now", so every render inside the window yields the same URL and the browser
 # can cache images and avatars instead of re-downloading them on every

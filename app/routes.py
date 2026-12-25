@@ -47,7 +47,7 @@ from .models import (
     db,
     utc_now,
 )
-from .services import chat_service
+from .services import chat_service, social_media
 from .ws_utils import harden_ws, reject_ws
 
 # This blueprint now only handles the main chat interface and WebSocket.
@@ -1347,6 +1347,7 @@ def handle_inbound_message(
     spawn_background(
         chat_service.send_notifications_for_new_message, new_message, sender
     )
+    social_media.share(new_message, sender)
     return "ok", new_message, html
 
 

@@ -42,7 +42,7 @@ from app.models import (
     WorkspaceMember,
     db,
 )
-from app.services import chief_of_staff, oncall_service
+from app.services import chief_of_staff, oncall_service, social_media
 from config import Config
 
 ALL_MODELS = [
@@ -236,6 +236,10 @@ def seed_initial_data():
     # D8's Chief of Staff: the bot its DMs (the morning brief) come from.
     # Mirrored in migration 0014.
     chief_of_staff.ensure_bot(workspace)
+
+    # The channel whose photos are for public use: D8's photo library.
+    # Mirrored in migration 0016.
+    social_media.ensure_channel(workspace, Config.SOCIAL_MEDIA_CHANNEL)
 
     # Create the default admin user if they don't exist
     admin_user, created = User.get_or_create(
