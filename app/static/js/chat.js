@@ -2779,14 +2779,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     block.appendChild(toggler);
                     toggler.addEventListener('click', () => {
                         block.classList.toggle('expanded');
-                        isExpanded = block.classList.contains('expanded')
-                        if(!isExpanded) {
-                            toggler.innerText = 'Show more...';
-                            block.style.maxHeight = ''
-                        } else {
-                            toggler.innerText = 'Show less';
-                            block.style.maxHeight = block.scrollHeight + 'px'
-                        }
+                        toggler.innerText = block.classList.contains('expanded') ? 'Show less' : 'Show more...';
                     });
                 } else {
                     // It's a short block, remove the 300px constraint so it flexes naturally

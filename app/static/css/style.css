@@ -145,10 +145,7 @@ form[id^="message-form"] {
     overflow: hidden;
 }
 
-.codehilite.expanded {
-    max-height: 50000px; /* Arbitrary large max-height for expansion transition */
-}
-
+.codehilite.expanded,
 .codehilite.short {
     max-height: none;
 }
