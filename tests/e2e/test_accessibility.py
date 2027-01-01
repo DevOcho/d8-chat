@@ -13,6 +13,7 @@ Dark mode is checked by switching the theme attribute in place, which is
 what the theme setting does on load.
 """
 
+import time
 from pathlib import Path
 
 import pytest
@@ -40,14 +41,31 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+# A message mid fade-in (.just-arrived) or still in flight (.pending-message,
+# dimmed), or a modal, panel or menu still fading in, is partly transparent, so
+# axe would measure a contrast it never settles at. Endless animations
+# (spinners) never finish, so they don't count.
+AT_REST = """() => !document.querySelector('.just-arrived, .pending-message')
+    && document.getAnimations().every((a) => a.playState !== 'running'
+        || a.effect.getComputedTiming().endTime === Infinity)"""
+
+
+def wait_until_at_rest(page: Page, timeout: float = 5) -> None:
+    """Wait for the page's messages and animations to settle.
+
+    Polled from here: given a plain expression, ``page.wait_for_function``
+    re-checks it with ``eval`` inside the page. The CSP blocks that, so the wait
+    failed at random: it worked only when the first check passed.
+    """
+    deadline = time.monotonic() + timeout
+    while not page.evaluate(AT_REST):
+        assert time.monotonic() < deadline, "the page was still animating"
+        page.wait_for_timeout(50)
+
+
 def axe_violations(page: Page, context: str | None = None) -> list[dict]:
     """Run axe on the page (or the element matching ``context``)."""
-    # A message mid fade-in (.just-arrived) or still in flight (.pending-message,
-    # dimmed) is partly transparent, so axe would measure a contrast it never
-    # settles at. Scan once the timeline is at rest.
-    page.wait_for_function(
-        "!document.querySelector('.just-arrived, .pending-message')", timeout=5000
-    )
+    wait_until_at_rest(page)
     # Evaluated over DevTools rather than injected as a <script>: the page's
     # CSP (script-src 'self') would block an injected inline script.
     if not page.evaluate("typeof window.axe === 'object'"):
@@ -122,6 +140,31 @@ def test_chat_is_accessible_in_dark_mode(logged_in_page: Page):
         "document.documentElement.setAttribute('data-bs-theme', 'dark')"
     )
     assert_accessible(logged_in_page, "#general in dark mode")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_message_menu_is_accessible(logged_in_page: Page, theme):
+    """The right-click menu on a message, then its reaction picker."""
+    page = logged_in_page
+    open_general_channel(page)
+    page.evaluate(
+        "t => document.documentElement.setAttribute('data-bs-theme', t)", theme
+    )
+    text = unique_text("a11y menu")
+    send_message(page, text)
+    wait_for_message_with_text(page, text)
+    container = message_container(page, text)
+    container.get_by_text(text).first.click(button="right")
+    menu = container.locator(".message-context-menu")
+    expect(menu).to_be_visible()
+    assert_accessible(
+        page, f"the message menu ({theme})", f"#{container.get_attribute('id')}"
+    )
+    menu.get_by_title("Add Reaction").click()
+    expect(page.locator("#context-menu-emoji-picker")).to_be_visible()
+    assert_accessible(
+        page, f"the reaction picker ({theme})", "#context-menu-emoji-picker"
+    )
 
 
 def test_quick_switcher_is_accessible(logged_in_page: Page):
