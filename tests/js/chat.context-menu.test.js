@@ -1,6 +1,7 @@
 // Message context menu (Alpine.js CSP), shared ContextMenuEmojiPicker,
 // emoji-picker theme sync & search autofocus, and composer autofocus on
 // channel switch.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createPage, isShown } from './helpers/env.js';
 import { ENGINEER, ME, chatInputDefault, chatPage, conversationPane, message } from './helpers/fixtures.js';
@@ -19,7 +20,7 @@ async function chatEnv({ routes = [], rows = `${MSG_1}${MSG_2}`, wysiwyg = true 
 }
 
 function rightClick(env, el, clientX = 100, clientY = 120) {
-    el.dispatchEvent(new env.window.MouseEvent('contextmenu', {
+    return el.dispatchEvent(new env.window.MouseEvent('contextmenu', {
         bubbles: true,
         cancelable: true,
         clientX,
@@ -48,6 +49,43 @@ describe('messageContextMenu (Alpine CSP)', () => {
         expect(menu.style.display).not.toBe('none');
         expect(menu.style.left).toBe(`${800 - 210 - 8}px`);
         expect(menu.style.top).toBe(`${600 - 260 - 8}px`);
+    });
+
+    it("leaves the browser's menu on links, and closes ours", async () => {
+        const env = await chatEnv();
+        const msg = env.$('#message-101');
+        const menu = msg.querySelector('[x-ref="menu"]');
+        msg.insertAdjacentHTML('beforeend', '<a id="msg-link" href="https://example.com">link</a>');
+
+        expect(rightClick(env, msg, 50, 50)).toBe(false); // prevented: our menu
+        await settleAlpine(env);
+        expect(menu.style.display).not.toBe('none');
+
+        expect(rightClick(env, env.$('#msg-link'), 50, 50)).toBe(true);
+        await settleAlpine(env);
+        expect(menu.style.display).toBe('none');
+    });
+
+    it("leaves the browser's menu on text selected before the click only", async () => {
+        const env = await chatEnv();
+        const msg = env.$('#message-101');
+        const press = () => msg.dispatchEvent(new env.window.MouseEvent('mousedown', { bubbles: true, button: 2 }));
+        const select = () => env.window.getSelection().selectAllChildren(msg);
+
+        press();
+        select(); // what macOS does during the right-click itself
+        expect(rightClick(env, msg)).toBe(false);
+
+        press();
+        expect(rightClick(env, msg)).toBe(true);
+        expect(rightClick(env, env.$('#message-102'))).toBe(false);
+    });
+
+    it("shows Edit and Delete on the viewer's own messages only", () => {
+        const css = readFileSync('app/static/css/style.css', 'utf8');
+        expect(css).toMatch(/^\.author-only-action \{\s*display: none !important;/m);
+        const js = readFileSync('app/static/js/chat.js', 'utf8');
+        expect(js).toContain("['.message-context-menu', 'block']");
     });
 
     it('closes the first context menu when a second message is right-clicked', async () => {

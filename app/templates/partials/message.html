@@ -13,7 +13,7 @@
     <div class="d-flex mb-1 message-container {% if message.same_sender %}grouped-message{% endif %} {% if message.id in mention_message_ids %}mentioned-message{% endif %}"
          id="message-{{ message.id }}"
          data-message-id="{{ message.id }}"
-         {% if g.user and not message.is_deleted %} x-data="messageContextMenu" @contextmenu.prevent.stop="openMenu" @click.outside="closeMenu" @keydown.escape.window="closeMenu" @context-menu-open.window="onOtherMenuOpen" {% endif %}
+         {% if g.user and not message.is_deleted %} x-data="messageContextMenu" @contextmenu="openMenu" @click.outside="closeMenu" @keydown.escape.window="closeMenu" @context-menu-open.window="onOtherMenuOpen" {% endif %}
          data-user-id="{{ message.user.id }}"
          {% if client_id %}data-client-id="{{ client_id }}"{% endif %}
          data-created-at="{{ message.created_at.isoformat() }}Z"

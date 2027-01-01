@@ -2055,7 +2055,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     document.body.addEventListener('click', primeAudio, { once: true });
 
-    // Show author-only toolbar actions (edit, delete) on the viewer's own
+    // Show author-only actions (edit, delete) on the viewer's own
     // messages. Added through the CSSOM because the rule needs this viewer's
     // id; an inline <style> in the page would need 'unsafe-inline'.
     (function showOwnMessageActions() {
@@ -2065,10 +2065,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!userId || !sheet) return;
         const id = (window.CSS && CSS.escape) ? CSS.escape(userId) : userId;
         try {
-            sheet.insertRule(
-                `.message-container[data-user-id="${id}"] .message-toolbar .author-only-action { display: inline-block !important; }`,
-                sheet.cssRules.length,
-            );
+            [['.message-toolbar', 'inline-block'], ['.message-context-menu', 'block']].forEach(([parent, display]) => {
+                sheet.insertRule(
+                    `.message-container[data-user-id="${id}"] ${parent} .author-only-action { display: ${display} !important; }`,
+                    sheet.cssRules.length,
+                );
+            });
         } catch (e) { /* a cross-origin or unparsable sheet: leave the actions hidden */ }
     })();
 
@@ -3504,6 +3506,22 @@ const ContextMenuEmojiPicker = (() => {
     return { open, close };
 })();
 
+// Text selected before the current mouse press. Read at mousedown because
+// Chrome on macOS selects the word under the cursor on right-click, before the
+// contextmenu event fires.
+let selectionAtMouseDown = null;
+document.addEventListener('mousedown', () => {
+    const sel = window.getSelection();
+    selectionAtMouseDown = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : null;
+}, true);
+
+// Links, media and selected text keep the browser's own menu (open in a new
+// tab, save image, copy the selection).
+function wantsBrowserMenu(target, messageEl) {
+    if (target.closest('a[href], img, video, audio, input, textarea')) return true;
+    return !!selectionAtMouseDown && selectionAtMouseDown.intersectsNode(messageEl);
+}
+
 // --- Alpine.js CSP Components ---
 document.addEventListener('alpine:init', () => {
     Alpine.data('messageContextMenu', () => ({
@@ -3513,6 +3531,13 @@ document.addEventListener('alpine:init', () => {
         menuY: 0,
         openMenu(e) {
             ContextMenuEmojiPicker.close();
+            if (wantsBrowserMenu(e.target, this.$el)) {
+                // Close any menu of ours that is still open, here or on another message.
+                window.dispatchEvent(new CustomEvent('context-menu-open', { detail: { id: null } }));
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
             this.id = this.$el.dataset.messageId;
             this.menuX = e.clientX;
             this.menuY = e.clientY;

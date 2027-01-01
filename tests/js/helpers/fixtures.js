@@ -81,7 +81,7 @@ export function message({ id, user, createdAt, content = 'hello', sameSender = f
          id="message-${id}"
          data-message-id="${id}"
          x-data="messageContextMenu"
-         @contextmenu.prevent.stop="openMenu"
+         @contextmenu="openMenu"
          @click.outside="closeMenu"
          @keydown.escape.window="closeMenu"
          @context-menu-open.window="onOtherMenuOpen"

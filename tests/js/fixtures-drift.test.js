@@ -124,7 +124,7 @@ const HOOKS = {
         'message-container',
         'data-message-id="{{ message.id }}"',
         'x-data="messageContextMenu"',
-        '@contextmenu.prevent.stop="openMenu"',
+        '@contextmenu="openMenu"',
         'x-ref="menu"',
         'message-context-menu',
         '@click.stop="openEmojiPicker"',
