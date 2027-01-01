@@ -100,6 +100,27 @@ class TestNewExtensions:
         assert result.extension == ext
         assert result.sniffed_mime.startswith("text/")
 
+    @pytest.mark.parametrize("ext", ["js", "ts", "tsx"])
+    def test_script_sniffed_as_javascript_accepted(self, tmp_path, mocker, ext):
+        mocker.patch(
+            "app.services.upload_validation._sniff_mime",
+            return_value="application/javascript",
+        )
+        path = _write(tmp_path, f"x.{ext}", b"import a from 'a';\n")
+        assert validate_upload(path, f"x.{ext}").sniffed_mime == "text/plain"
+
+    def test_javascript_disguised_as_other_text_rejected(self, tmp_path, mocker):
+        mocker.patch(
+            "app.services.upload_validation._sniff_mime",
+            return_value="application/javascript",
+        )
+        with pytest.raises(ValidationError, match="do not match"):
+            validate_upload(_write(tmp_path, "x.csv", b"x\n"), "x.csv")
+
+    def test_html_stored_as_plain_text(self, tmp_path):
+        path = _write(tmp_path, "x.html", b"<!DOCTYPE html><html></html>\n")
+        assert validate_upload(path, "x.html").sniffed_mime == "text/plain"
+
     def test_json_accepted(self, tmp_path):
         result = validate_upload(
             _write(tmp_path, "x.json", b'{"a": [1, 2, 3]}\n'), "data.json"
@@ -153,7 +174,7 @@ class TestExtensionAllowlist:
             validate_upload(path, "noext")
 
     def test_html_js_css_ts_in_allowlist(self):
-        """Allowed on purpose: served as attachments from the storage origin."""
+        """Allowed on purpose: stored as text/plain and served as attachments."""
         for ext in ("html", "js", "css", "ts"):
             assert ext in ALLOWED_EXTENSIONS
 

@@ -5,7 +5,9 @@ from app.models import (
     Channel,
     ChannelMember,
     Conversation,
+    Hashtag,
     Message,
+    MessageHashtag,
     User,
     WorkspaceMember,
 )
@@ -294,9 +296,42 @@ def test_rename_channel_rejects_duplicate_name(
     assert Channel.get_by_id(channel.id).name == original_name
 
 
-@pytest.mark.parametrize("default_name", ["general", "announcements"])
-def test_default_channels_cannot_be_renamed(logged_in_client, default_name):
-    """Covers: `update_channel_about` ignoring rename attempts for default channels."""
+def test_rename_channel_deletes_matching_hashtag(
+    logged_in_client, setup_channel_with_admin_and_member
+):
+    """Covers: `update_channel_about` replacing a hashtag with the channel's new name."""
+    channel = setup_channel_with_admin_and_member["channel"]
+    conv, _ = Conversation.get_or_create(
+        conversation_id_str=f"channel_{channel.id}", defaults={"type": "channel"}
+    )
+    message = Message.create(user=1, conversation=conv, content="#launch")
+    hashtag = Hashtag.create(name="launch")
+    MessageHashtag.create(message=message, hashtag=hashtag)
+
+    response = logged_in_client.put(
+        f"/chat/channel/{channel.id}/about",
+        data={"name": "launch", "topic": "", "description": ""},
+    )
+
+    assert response.status_code == 200
+    assert Channel.get_by_id(channel.id).name == "launch"
+    assert Hashtag.get_or_none(name="launch") is None
+    assert MessageHashtag.select().count() == 0
+
+
+@pytest.mark.parametrize(
+    "default_name",
+    [
+        "general",
+        "announcements",
+        "helpdesk",
+        "devops-uptime",
+        "website-leads",
+        "interview-day",
+    ],
+)
+def test_channels_found_by_name_cannot_be_renamed(logged_in_client, default_name):
+    """Covers: `update_channel_about` ignoring renames that would break a webhook."""
     admin = User.get_by_id(1)
     channel, _ = Channel.get_or_create(
         workspace_id=1, name=default_name, defaults={"created_by": admin}

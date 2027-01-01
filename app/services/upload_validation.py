@@ -10,9 +10,11 @@ of malicious requests:
    type they want, and we used to persist that string straight to the DB and
    serve it back from MinIO.
 3. **Browser-renderable formats** — ``.html``/``.js``/``.css``/``.ts`` are
-   accepted as text, which is safe only because ``UploadedFile.url`` forces
-   ``Content-Disposition: attachment`` and files are served from the storage
-   origin, never the chat UI's origin. Keep both true or drop these again.
+   accepted as text. In production the storage bucket shares the chat UI's
+   origin, so a page that rendered there would be stored XSS. Two things
+   prevent it: text uploads are always stored as ``text/plain``, and
+   ``UploadedFile.url`` forces ``Content-Disposition: attachment``. Keep both
+   true or drop these extensions again.
 
 This module sniffs the actual content type with libmagic and matches it
 against an explicit per-extension allowlist. Callers should treat
@@ -77,6 +79,13 @@ TEXT_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 
+# libmagic reports most real JavaScript and TypeScript as
+# ``application/javascript``, not ``text/*``.
+SCRIPT_EXTENSIONS: frozenset[str] = frozenset({"js", "ts", "tsx"})
+SCRIPT_MIMES: frozenset[str] = frozenset(
+    {"application/javascript", "application/x-javascript"}
+)
+
 # The complete set of extensions accepted on upload. Everything callers see
 # should derive from this constant — don't maintain parallel lists in the
 # upload blueprints.
@@ -122,7 +131,8 @@ def validate_upload(
     """
     Validate that the bytes at ``file_path`` match the declared filename.
 
-    Returns the matched extension and the libmagic-reported MIME on success.
+    Returns the matched extension and the MIME type to store on success: the
+    libmagic-reported one, or ``text/plain`` for every text extension.
     Raises ``ValidationError`` with a human-readable message otherwise; the
     blueprint should map that to a 400 response and remove the temp file.
 
@@ -149,10 +159,13 @@ def validate_upload(
                 f"File contents (detected as {sniffed}) do not match extension .{extension}."
             )
     elif extension in TEXT_EXTENSIONS:
-        if not sniffed.startswith("text/"):
+        is_script = extension in SCRIPT_EXTENSIONS and sniffed in SCRIPT_MIMES
+        if not (sniffed.startswith("text/") or is_script):
             raise ValidationError(
                 f"File contents (detected as {sniffed}) do not match extension .{extension}."
             )
+        # Never store a type a browser would render or run (see the module docs).
+        sniffed = "text/plain"
     else:
         # ``allowed_extensions`` accepted it but neither map covers it — treat
         # as a misconfiguration rather than silently letting the upload through.

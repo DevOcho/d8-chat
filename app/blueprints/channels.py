@@ -47,6 +47,14 @@ from app.services import chat_service
 channels_bp = Blueprint("channels", __name__)
 
 
+def _delete_hashtag(name):
+    """Delete the hashtag a channel's new name replaces, and its message links."""
+    hashtag = Hashtag.get_or_none(name=name)
+    if hashtag:
+        MessageHashtag.delete().where(MessageHashtag.hashtag == hashtag).execute()
+        hashtag.delete_instance()
+
+
 @channels_bp.route("/chat/channel/<int:channel_id>")
 @login_required
 def get_channel_chat(channel_id):
@@ -343,7 +351,7 @@ def update_channel_about(channel_id):
     raw_topic = request.form.get("topic")
     raw_description = request.form.get("description")
 
-    if "name" in request.form and old_name not in ("general", "announcements"):
+    if "name" in request.form and not channel.name_is_protected:
         normalized_name = re.sub(r"\s+", "-", raw_name.strip())
         normalized_name = re.sub(r"[^a-zA-Z0-9_-]", "", normalized_name)
         normalized_name = re.sub(r"-{2,}", "-", normalized_name).strip("-").lower()
@@ -366,7 +374,10 @@ def update_channel_about(channel_id):
     channel.description = raw_description
 
     try:
-        channel.save()
+        with db.atomic():
+            channel.save()
+            if channel.name != old_name:
+                _delete_hashtag(channel.name)
     except IntegrityError:
         existing = Channel.get_by_id(channel_id)
         return render_template(
@@ -726,14 +737,7 @@ def create_channel():
             )
 
             # Clean up any existing hashtags that match the new channel name.
-            hashtag_to_delete = Hashtag.get_or_none(name=channel_name)
-            if hashtag_to_delete:
-                # First, delete all links between messages and this hashtag.
-                MessageHashtag.delete().where(
-                    MessageHashtag.hashtag == hashtag_to_delete
-                ).execute()
-                # Then, delete the hashtag itself.
-                hashtag_to_delete.delete_instance()
+            _delete_hashtag(channel_name)
 
     except IntegrityError:
         error = f"A channel named '#{channel_name}' already exists."

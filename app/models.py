@@ -7,6 +7,7 @@ import datetime
 import os
 
 import bcrypt
+from flask import current_app
 from flask_login import UserMixin
 from peewee import (
     SQL,
@@ -198,6 +199,23 @@ class Channel(BaseModel):
         """Peewee Meta class."""
 
         constraints = [SQL("UNIQUE(workspace_id, name)")]
+
+    @property
+    def name_is_protected(self):
+        """True when the app or a webhook finds this channel by name.
+
+        Renaming one breaks sign-up or stops its alerts and pages: the caller
+        gets a 404 and nobody is told.
+        """
+        config = current_app.config
+        return self.name in {
+            "general",
+            "announcements",
+            "helpdesk",
+            config.get("UPTIME_KUMA_CHANNEL") or "devops-uptime",
+            config.get("WEBSITE_LEADS_CHANNEL") or "website-leads",
+            config.get("INTERVIEW_DAY_CHANNEL") or "interview-day",
+        }
 
 
 class ChannelMember(BaseModel):
