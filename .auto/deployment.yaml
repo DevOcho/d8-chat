@@ -106,6 +106,9 @@ spec:
         # D8's endpoint for the photos posted in #social-media.
         - name: D8_MEDIA_URL
           value: "http://new-d8/api/d8-chat/media"
+        # D8's endpoint for what a person writes to the Chief of Staff bot.
+        - name: D8_QUESTION_URL
+          value: "http://new-d8/api/d8-chat/question"
         # Bearer key for POST /api/v1/integrations/uptime-kuma. Uptime Kuma
         # sends it via the webhook's Additional Headers as
         # {"Authorization": "Bearer <key>"}.

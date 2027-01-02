@@ -13,7 +13,8 @@ from app.models import (
     Workspace,
     utc_now,
 )
-from app.services import chief_of_staff, oncall_service
+from app.routes import handle_inbound_message
+from app.services import chat_service, chief_of_staff, oncall_service
 
 KEY = {"X-Internal-Key": "test-internal-notify-key"}
 
@@ -161,3 +162,62 @@ def test_the_on_call_ticker_runs_retention(app, monkeypatch):
     with app.test_request_context("/"):
         oncall_service.tick()
     assert len(ran) == 1
+
+
+# --- what a person writes back goes to D8 ---
+
+
+@pytest.fixture
+def d8(app, mocker):
+    app.config["D8_QUESTION_URL"] = "http://new-d8/api/d8-chat/question"
+    mocker.patch.object(chief_of_staff.time, "sleep")
+    mocker.patch.object(
+        chief_of_staff, "spawn_background", side_effect=lambda fn, *args: fn(*args)
+    )
+    answer = mocker.Mock(status_code=201, ok=True)
+    return mocker.patch.object(chief_of_staff.requests, "post", return_value=answer)
+
+
+def _write(app, person, conv_id, text="What is next?"):
+    with app.test_request_context("/"):
+        status, message, _ = handle_inbound_message(person, conv_id, text)
+    assert status == "ok"
+    return message
+
+
+def test_a_reply_to_the_bot_goes_to_d8(app, client, bot, d8):
+    ana = _person()
+    _dm(client, ana.email)
+    conv = Conversation.get(Conversation.type == "dm").conversation_id_str
+    message = _write(app, ana, conv)
+    [call] = d8.call_args_list
+    assert call.kwargs["json"] == {
+        "email": "Ana@Example.com",
+        "message_id": str(message.id),
+        "text": "What is next?",
+    }
+    assert call.kwargs["headers"] == KEY
+
+
+def test_nothing_else_goes_to_d8(app, client, bot, d8):
+    ana, bob = _person(), _person("bob", "bob@example.com")
+    _dm(client, ana.email)
+    other, _conversation, _created = chat_service.open_dm(ana, bob)
+    _write(app, ana, other)
+    assert d8.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "status, tries, words", [(500, 3, "can't reach D8"), (403, 1, "can't find you")]
+)
+def test_the_person_is_told_when_d8_did_not_take_it(
+    app, client, bot, d8, status, tries, words
+):
+    ana = _person()
+    _dm(client, ana.email)
+    d8.return_value.status_code, d8.return_value.ok = status, False
+    conv = Conversation.get(Conversation.type == "dm").conversation_id_str
+    _write(app, ana, conv)
+    assert d8.call_count == tries
+    last = Message.select().order_by(Message.id.desc()).get()
+    assert last.user_id == bot.id and words in last.content

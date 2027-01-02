@@ -141,6 +141,9 @@ class Config:
     # (app/services/social_media.py). Empty URL: photos stay in the channel.
     SOCIAL_MEDIA_CHANNEL = os.environ.get("SOCIAL_MEDIA_CHANNEL") or "social-media"
     D8_MEDIA_URL = os.environ.get("D8_MEDIA_URL", "").strip()
+    # Where a person's message to the Chief of Staff bot goes (D8's
+    # /api/d8-chat/question), with INTERNAL_NOTIFY_KEY. Empty: nowhere.
+    D8_QUESTION_URL = os.environ.get("D8_QUESTION_URL", "").strip()
     # The website relays the interview platform's events on the in-person day
     # here, each with a page request naming who has to act ("Interview day":
     # them, then the engineering managers). The website's setting must name
@@ -261,3 +264,4 @@ class TestConfig(Config):
     D8_LEAD_RESPONSE_URL = ""
     SOCIAL_MEDIA_CHANNEL = "social-media"
     D8_MEDIA_URL = ""
+    D8_QUESTION_URL = ""

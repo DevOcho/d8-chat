@@ -4,7 +4,17 @@ D8 sends ``POST /api/v1/internal/notify`` with ``{"to": "<email>",
 "message": "<text>"}``; ``send_dm`` posts it as the ``chief-of-staff`` bot in
 that person's DM with the bot, the way a person's DM is posted: they get the
 unread badge, the sound and the desktop notification. Phase 1 sends the
-morning brief this way. Replies to the bot are Phase 2.
+morning message this way.
+
+What a person writes back in that DM goes to D8 (``forward``), which answers later
+with another ``send_dm``. With ``D8_QUESTION_URL`` set::
+
+    POST {D8_QUESTION_URL}
+    X-Internal-Key: <INTERNAL_NOTIFY_KEY>
+    {"email", "message_id", "text"}
+
+Only from the person's own DM with the bot, never from a channel or a group. D8
+answers 201, or 200 for a message it already has, so sending it again is safe.
 
 The bot's DMs carry what each person has to do (candidates' names on the
 interview steps, clients' on the invoices), so they are kept
@@ -14,8 +24,10 @@ worker (``purge_if_due``); deleting is idempotent, so two workers racing
 change nothing.
 """
 
+import time
 from datetime import timedelta
 
+import requests
 from flask import current_app
 from peewee import fn
 
@@ -29,6 +41,12 @@ RETENTION_DAYS = 90
 # than in one long transaction.
 PURGE_BATCH = 500
 PURGE_EVERY = timedelta(hours=1)
+TIMEOUT_SECONDS = 10
+RETRY_SECONDS = (2, 5)
+NO_D8 = "I can't reach D8 right now. Please ask me again in a few minutes."
+NOT_IN_D8 = (
+    "I can't find you in D8. Your email there must be the same as in D8 Chat."
+)
 
 _last_purge = {"at": None}
 
@@ -81,6 +99,62 @@ def send_dm(person, text):
     _broadcast_regular_message(bot, message, conv_id_str)
     spawn_background(chat_service.send_notifications_for_new_message, message, bot)
     return message
+
+
+def _is_dm_with_bot(conversation, person, bot):
+    """The DM of exactly these two."""
+    return conversation.type == "dm" and conversation.conversation_id_str in (
+        f"dm_{bot.id}_{person.id}",
+        f"dm_{person.id}_{bot.id}",
+    )
+
+
+def forward(message, sender):
+    """Hand what ``sender`` wrote to the bot over to D8, in the background. Never
+    raises: the message is already sent."""
+    config = current_app.config
+    if not (config.get("D8_QUESTION_URL") and config.get("INTERNAL_NOTIFY_KEY")):
+        return
+    try:
+        bot = bot_user()
+        if bot is None or sender.id == bot.id or not (message.content or "").strip():
+            return
+        if _is_dm_with_bot(message.conversation, sender, bot):
+            spawn_background(_forward, message, sender)
+    except Exception:  # pylint: disable=broad-exception-caught
+        current_app.logger.exception("handing message %s to D8", message.id)
+
+
+def _forward(message, sender):
+    for wait in (*RETRY_SECONDS, None):
+        problem = _post(message, sender)
+        if problem is None:
+            return
+        if wait is None or problem == NOT_IN_D8:
+            break
+        time.sleep(wait)
+    current_app.logger.error("message %s not handed to D8: %s", message.id, problem)
+    send_dm(sender, NOT_IN_D8 if problem == NOT_IN_D8 else NO_D8)
+
+
+def _post(message, sender):
+    """One try. None when D8 took it, else what went wrong."""
+    try:
+        res = requests.post(
+            current_app.config["D8_QUESTION_URL"],
+            json={
+                "email": sender.email,
+                "message_id": str(message.id),
+                "text": message.content,
+            },
+            headers={"X-Internal-Key": current_app.config["INTERNAL_NOTIFY_KEY"]},
+            timeout=TIMEOUT_SECONDS,
+        )
+    except requests.RequestException as exc:
+        return type(exc).__name__
+    if res.status_code == 403:
+        return NOT_IN_D8
+    return None if res.ok else f"D8 answered {res.status_code}"
 
 
 def _bot_dm_conversations(bot):
